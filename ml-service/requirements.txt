@@ -7,3 +7,4 @@ python-multipart
 scikit-learn
 pandas
 joblib
+imagehash

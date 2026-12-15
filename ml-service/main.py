@@ -8,6 +8,7 @@ from typing import Literal, Optional
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 
+import phash
 import plates
 import risk
 
@@ -24,7 +25,8 @@ def startup():
 
 @app.get("/ml/health")
 def health():
-    return {"status": "ok", "plates_model": plates.model_name(), "risk_model": risk.status()}
+    return {"status": "ok", "plates_model": plates.model_name(), "risk_model": risk.status(),
+            "phash": phash.engine()}
 
 
 @app.post("/ml/detect")
@@ -53,4 +55,12 @@ def assess(item: AssessIn):
     return risk.assess(item.model_dump())
 
 
-# Дальше по ТЗ: /ml/hash (C++ утилита Влада)
+@app.post("/ml/hash")
+async def hash_photo(file: UploadFile = File(...)):
+    data = await file.read()
+    if len(data) > MAX_BYTES:
+        raise HTTPException(status_code=413, detail="Файл больше 10 МБ")
+    h = phash.phash(data)
+    if h is None:
+        raise HTTPException(status_code=400, detail="Файл не является изображением")
+    return {"phash": h, "engine": phash.engine()}
