@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#ffffff">
+<title>Проверка объявления · Safe Car</title>
+<link rel="stylesheet" href="style.css">
+<script defer src="config.js"></script>
+<script defer src="demo.js"></script>
+<script defer src="app.js"></script>
+</head>
+<body>
+<header><div class="wrap between">
+ <div class="brand"><strong>lalafo</strong><i></i><span>Safe Car</span><small>Демо</small></div>
+ <button id="help" class="text" aria-label="Как это работает"><i data-i="help"></i><span>Как это работает</span></button>
+</div></header>
+<main class="wrap">
+ <div class="heading between">
+  <div><h1>Проверка объявления</h1><p>Скройте госномер и проверьте объявление перед публикацией.</p></div>
+  <div class="examples"><button id="sample" class="outline" aria-haspopup="true" aria-expanded="false"><i data-i="play"></i>Примеры <i data-i="down"></i></button>
+   <div id="menu" hidden><button id="high">С предоплатой</button><button id="repeat">Повторное фото</button><button id="low">Без предоплаты</button><button id="empty">Очистить форму</button></div>
+  </div>
+ </div>
+ <div class="grid">
+  <form id="form" class="card">
+   <div class="between"><h2>Ваше объявление</h2><button id="clear" type="button" class="text secondary">Очистить</button></div>
+   <div class="between label">Фото автомобиля <small id="amount"></small></div>
+   <div id="drop">
+    <input id="file" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden>
+    <div id="thumbs"></div>
+    <button id="add" type="button"><i data-i="camera"></i><b>Добавить фото</b><small>JPG, PNG, WEBP</small></button>
+   </div>
+   <small id="privacy">Для проверки отправим в Safe Car копию без EXIF и GPS. До 10 МБ на файл.</small>
+   <div class="between label"><label for="desc">Описание объявления</label><small id="count"></small></div>
+   <textarea id="desc" placeholder="Расскажите о машине и условиях продажи" maxlength="6000" required></textarea>
+   <div class="price">
+    <label>Цена<input id="price" inputmode="numeric" placeholder="Договорная" maxlength="15"></label>
+    <fieldset><legend>Валюта</legend><div class="switch"><label><input type="radio" name="unit" value="KGS" checked><span>KGS</span></label><label><input type="radio" name="unit" value="USD"><span>USD</span></label></div></fieldset>
+   </div>
+   <p id="error" role="alert" hidden></p>
+   <button id="check" class="primary" type="submit"><i data-i="shield"></i>Проверить объявление</button>
+  </form>
+  <section id="result" class="card" aria-label="Результат">
+   <div class="between"><h2 tabindex="-1" id="resultTitle">Результат проверки</h2><button id="save" class="text green"><i data-i="save"></i>Скачать фото</button></div>
+   <div id="blank" hidden><i data-i="scan"></i><h3>Здесь появится сравнение</h3><p>Добавьте фото или выберите пример.</p></div>
+   <div id="output" hidden>
+    <div class="photos">
+     <button class="shot" id="edit" aria-label="Выделить номер на оригинале"><img id="before" alt="Исходное фото"><b>До</b><i data-i="edit"></i></button>
+     <button class="shot" id="zoom" aria-label="Увеличить обработанное фото"><canvas id="after"></canvas><b>После</b><i data-i="zoom"></i></button>
+    </div>
+    <div id="states"><button class="text" id="mark"></button><span><i data-i="tick"></i>Копия без EXIF и GPS</span></div>
+    <p id="photoStatus" role="status"></p>
+    <div id="risk" aria-live="polite" hidden>
+     <div class="between"><h3><i id="levelIcon"></i><span id="level"></span></h3><strong id="score"></strong></div>
+     <div id="meter"><div></div></div>
+     <ul id="reasons"></ul>
+    </div>
+    <p id="hint" role="status"></p>
+   </div>
+  </section>
+ </div>
+ <footer><i data-i="lock"></i>Оригинал остаётся на устройстве. Объявление не публикуется.</footer>
+</main>
+<dialog id="modal">
+ <div class="between"><h2 id="mt"></h2><button class="text" id="close" aria-label="Закрыть"><i data-i="x"></i></button></div>
+ <div id="about" hidden>
+ <p>Safe Car — прототип для хакатона Lalafo. При загрузке браузер убирает метаданные, затем отправляет копию фото с ещё открытым номером на сервер команды для поиска номеров и совпадений.</p>
+ <h3>Как скрыть номер</h3><p>Проверьте результат в окне «После». Если детектор что-то пропустил, нажмите на «До» и выделите номер вручную. Проверьте также машины на заднем плане.</p>
+ <p>Для каждого кадра можно скачать отдельную копию JPEG без исходных метаданных. Первое фото считается главным.</p>
+ <h3>Откуда берутся баллы</h3><p>При проверке сервер получает текст, цену, валюту и признак повторного фото. Баллы от 0 до 100 показывают уровень риска. Совпадение фотографий само по себе не доказывает обман.</p>
+ <p>Если сервер недоступен, выделите номер вручную. В офлайн-режиме риск оценивается по упрощённым правилам в браузере.</p>
+ </div>
+ <div id="editor" hidden>
+  <p>Обведите номер прямоугольником с небольшим запасом. Можно выделить несколько областей.</p>
+  <canvas id="board"></canvas>
+  <div class="actions"><button class="text" id="undo">Отменить выделение</button><button class="outline" id="none">Номера нет</button><button class="primary" id="apply">Размыть</button></div>
+ </div>
+ <img id="large" alt="Результат обработки" hidden>
+</dialog>
+</body></html>
