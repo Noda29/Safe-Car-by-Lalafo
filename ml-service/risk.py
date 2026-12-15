@@ -58,13 +58,43 @@ def extract_flags(text):
     return {name: int(bool(re.search(p, t))) for name, p in PATTERNS.items()}
 
 
-def find_model(make, description):
-    """Модель авто: из текста по списку известных моделей (во входе API её нет)."""
-    t = (description or "").lower()
-    for m in CARS.get(make or "", {}):
-        if m.lower() in t:
-            return m
-    return None
+# Как марки и модели пишут в объявлениях (кроме официального названия)
+MAKE_ALIASES = {"Toyota": ["тойота"], "Honda": ["хонда"], "Lexus": ["лексус"],
+                "Mercedes-Benz": ["mercedes", "мерседес", "мерс"], "Hyundai": ["хендай", "хундай", "хюндай"],
+                "Kia": ["киа"], "Subaru": ["субару"], "Volkswagen": ["vw", "фольксваген"],
+                "Chevrolet": ["шевроле"]}
+MODEL_ALIASES = {"Camry": ["камри"], "Prius": ["приус"], "Land Cruiser": ["ленд крузер", "крузак", "lc ?200", "lc ?300"],
+                 "RAV4": ["rav ?4", "рав ?4"], "Corolla": ["королла"], "Fit": ["фит"], "CR-V": ["crv", "срв"],
+                 "Accord": ["аккорд"], "E-Class": ["e ?класс", "е ?класс", "w212", "w213"],
+                 "S-Class": ["s ?класс", "w222", "w223"], "Sonata": ["соната"], "Tucson": ["туссан", "тусон"],
+                 "Sportage": ["спортейдж"], "Outback": ["аутбек", "аутбэк"], "Forester": ["форестер"],
+                 "Passat": ["пассат"], "Cobalt": ["кобальт"]}
+# год: 1980–2029, но не цена ("$2000", "2000 сом") и не пробег ("2015 км")
+YEAR_RE = re.compile(r"(?<![\d$])(19[89]\d|20[0-2]\d)(?!\d)(?!\s*(?:сом|\$|usd|долл|км|тыс))")
+
+
+def _has(text, word):
+    return re.search(r"(?<![a-zа-я0-9])" + word + r"(?![a-zа-я0-9])", text) is not None
+
+
+def find_car(description, make=None):
+    """(марка, модель) из текста, если их не прислали. Нет совпадения -> None."""
+    t = (description or "").lower().replace("ё", "е")
+    if not make:
+        make = next((mk for mk in CARS
+                     if _has(t, re.escape(mk.lower())) or any(_has(t, a) for a in MAKE_ALIASES.get(mk, []))), None)
+    for mk, models in CARS.items():
+        if make and mk != make:
+            continue
+        for m in models:
+            if _has(t, re.escape(m.lower())) or any(_has(t, a) for a in MODEL_ALIASES.get(m, [])):
+                return mk, m  # модель однозначно задаёт марку («Camry» -> Toyota)
+    return make, None
+
+
+def find_year(description):
+    m = YEAR_RE.search((description or "").lower())
+    return int(m.group(1)) if m else None
 
 
 def to_usd(price, currency):
@@ -77,10 +107,15 @@ def to_frame(items):
     """Список словарей как во входе API -> DataFrame для модели."""
     rows = []
     for it in items:
-        model = it.get("model") or find_model(it.get("make"), it.get("description"))
-        rows.append({"description": it.get("description") or "",
+        # марка/модель/год из входа; чего нет — достаём из текста (во фронте нет этих полей)
+        desc = it.get("description")
+        make, model = it.get("make"), it.get("model")
+        if not model:
+            make, model = find_car(desc, make)
+        year = it.get("year") or find_year(desc)
+        rows.append({"description": desc or "",
                      "price_usd": to_usd(it.get("price"), it.get("currency")),
-                     "make": it.get("make"), "model": model, "year": it.get("year"),
+                     "make": make, "model": model, "year": year,
                      "photoDuplicate": int(bool(it.get("photoDuplicate")))})
     return pd.DataFrame(rows)
 
