@@ -17,8 +17,31 @@ BINARY = HERE / "phash"
 HEX16 = re.compile(r"^[0-9a-f]{16}$")
 
 
+_engine = None
+
+
+def _selftest():
+    """Один раз при старте: C++ должен выдать 16 hex на тестовой картинке.
+    Если бинарника нет или он сломан — весь сервис работает на imagehash
+    (переключаться между движками на ходу нельзя: их хэши несовместимы)."""
+    if not (BINARY.exists() and os.access(BINARY, os.X_OK)):
+        return "imagehash"
+    from PIL import Image
+    img = Image.new("L", (64, 64))
+    img.putdata([(x * 4 + y * 2) % 256 for y in range(64) for x in range(64)])
+    buf = BytesIO()
+    img.save(buf, "JPEG")
+    try:
+        return "cpp" if _cpp(buf.getvalue()) else "imagehash"
+    except Exception:
+        return "imagehash"
+
+
 def engine():
-    return "cpp" if BINARY.exists() and os.access(BINARY, os.X_OK) else "imagehash"
+    global _engine
+    if _engine is None:
+        _engine = _selftest()
+    return _engine
 
 
 def _cpp(data):

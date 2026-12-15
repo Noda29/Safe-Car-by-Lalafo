@@ -8,13 +8,15 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
 
-# C++ phash Влада собираем только по флагу (--build-arg BUILD_CPP_PHASH=1), пока его не проверили на сервере;
-# без него работает imagehash. Хэши cpp и imagehash несовместимы — см. phash.py.
-ARG BUILD_CPP_PHASH=0
+# C++ phash Влада (phash.cpp + CMakeLists.txt). Если сборка не удалась — образ всё равно собирается,
+# а phash.py при старте проверяет бинарник и в случае проблем работает на imagehash.
+# Выключить: --build-arg BUILD_CPP_PHASH=0. Хэши cpp и imagehash несовместимы — см. phash.py.
+ARG BUILD_CPP_PHASH=1
 RUN if [ "$BUILD_CPP_PHASH" = "1" ] && [ -f CMakeLists.txt ] && [ -f phash.cpp ]; then \
         apt-get update && apt-get install -y --no-install-recommends g++ cmake make libopencv-dev && \
-        cmake -S . -B /tmp/phash-build && cmake --build /tmp/phash-build -j && \
-        cp /tmp/phash-build/phash ./phash && rm -rf /var/lib/apt/lists/*; \
+        (cmake -S . -B /tmp/phash-build && cmake --build /tmp/phash-build -j && cp /tmp/phash-build/phash ./phash \
+         || echo "C++ phash не собрался — будет imagehash") && \
+        rm -rf /var/lib/apt/lists/* /tmp/phash-build; \
     fi
 
 # модель риска переобучаем внутри образа: joblib привязан к версии scikit-learn,

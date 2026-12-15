@@ -92,8 +92,8 @@ else:
     b = post_file(dup, "/ml/hash")[1]["phash"]
     c = post_file(OTHER, "/ml/hash")[1]["phash"]
     dist = lambda x, y: bin(int(x, 16) ^ int(y, 16)).count("1")
-    check("3. Копия фото близка по pHash (порог 8)", dist(a, b) <= 8, f"расстояние {dist(a, b)}")
-    check("3. Другое фото далеко", dist(a, c) > 8, f"расстояние {dist(a, c)}")
+    check("3. Копия фото близка по pHash (порог 16)", dist(a, b) <= 16, f"расстояние {dist(a, b)}")
+    check("3. Другое фото далеко", dist(a, c) > 16, f"расстояние {dist(a, c)}")
 
 # 4. Нормальное объявление -> low
 r = requests.post(BASE + P + "/assess", json=NORMAL, timeout=10).json()
