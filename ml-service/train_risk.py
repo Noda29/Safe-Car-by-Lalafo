@@ -39,7 +39,7 @@ def make_lr_tfidf():
 class Rules:
     """Обёртка, чтобы правила оценивались тем же циклом, что и модели."""
     def fit(self, X, y):
-        self.fb = risk.FeatureBuilder().fit(X)
+        self.fb = risk.FeatureBuilder().fit(X, y)
         return self
 
     def predict_proba(self, X):

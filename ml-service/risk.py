@@ -43,7 +43,7 @@ REASONS = {
     "other_city": "Продавец пишет, что находится в другом месте и не покажет авто сам.",
     "delivery": "Авто «под заказ» или с доставкой — частый сценарий с крупной предоплатой.",
     "no_viewing": "Осмотр или фото только после оплаты брони.",
-    "price_below": "Цена заметно ниже медианы для этой марки, модели и года.",
+    "price_below": "Цена заметно ниже рыночной для этой марки, модели и года.",
     "photo_duplicate": "Это фото уже встречалось в другом объявлении.",
 }
 
@@ -86,23 +86,26 @@ def to_frame(items):
 
 
 # ---------- цены ----------
-def build_price_ref(df):
-    """Медианы цены (USD) по ключу 'марка|модель|год'. Ячейки с < 3 объявлениями пропускаем."""
-    d = df.dropna(subset=["price_usd", "make", "model", "year"])
-    g = d.groupby(["make", "model", "year"])["price_usd"].agg(["median", "count"])
-    return {f"{mk}|{md}|{int(y)}": float(r["median"]) for (mk, md, y), r in g.iterrows() if r["count"] >= 3}
+def build_price_ref(df, y=None):
+    """Рыночная цена по году для каждой 'марка|модель': log(цена) = a + b*год (прямая по точкам).
+    Берём только нормальные объявления (y == 0): мошеннические с заниженной ценой тянули бы рынок вниз.
+    Прямая по всем годам устойчивее, чем медиана по 3–8 объявлениям одного года."""
+    d = df if y is None else df[np.asarray(y) == 0]
+    d = d.dropna(subset=["price_usd", "make", "model", "year"])
+    ref = {}
+    for (mk, md), g in d.groupby(["make", "model"]):
+        if len(g) >= 10 and g["year"].nunique() >= 3:
+            b, a = np.polyfit(g["year"].astype(float), np.log(g["price_usd"].astype(float)), 1)
+            ref[f"{mk}|{md}"] = [float(a), float(b)]
+    return ref
 
 
 def lookup_ref(ref, make, model, year):
-    """Медиана для точного года, иначе среднее по соседним годам (±2)."""
+    """Ожидаемая рыночная цена (USD) или None, если модель неизвестна."""
     if not (make and model and year) or (isinstance(year, float) and math.isnan(year)):
         return None
-    year = int(year)
-    exact = ref.get(f"{make}|{model}|{year}")
-    if exact:
-        return exact
-    near = [ref[k] for dy in (-2, -1, 1, 2) if (k := f"{make}|{model}|{year + dy}") in ref]
-    return float(np.mean(near)) if near else None
+    ab = ref.get(f"{make}|{model}")
+    return float(math.exp(ab[0] + ab[1] * int(year))) if ab else None
 
 
 def price_below(ref, row):
@@ -116,7 +119,7 @@ def price_below(ref, row):
 
 class FeatureBuilder(BaseEstimator, TransformerMixin):
     def fit(self, X, y=None):
-        self.price_ref_ = build_price_ref(X)
+        self.price_ref_ = build_price_ref(X, y)
         return self
 
     def transform(self, X):
