@@ -8,6 +8,7 @@
 """
 import csv
 import json
+import math
 import random
 from pathlib import Path
 
@@ -51,9 +52,16 @@ SIGNALS = {
 }
 
 
-def market_price_usd(model_base, year, rng):
-    """Рыночная цена: базовая цена * амортизация 6%/год * шум ±12%."""
-    return model_base * 0.94 ** (2024 - year) * rng.lognormvariate(0, 0.12)
+# Реальные цены Lalafo (собраны 15.12.2026, ~1100 объявлений): log(цена) = a + b*год по каждой модели
+_LALAFO = HERE / "data" / "lalafo_prices.json"
+REAL_FIT = json.loads(_LALAFO.read_text(encoding="utf-8"))["fit"] if _LALAFO.exists() else {}
+
+
+def market_price_usd(make, model, year, rng):
+    """Рыночная цена * шум ±12%. Есть реальные цены Lalafo — берём их, иначе прикидка по таблице CARS."""
+    fit = REAL_FIT.get(f"{make}|{model}")
+    base = math.exp(fit[0] + fit[1] * year) if fit else CARS[make][model] * 0.94 ** (2024 - year)
+    return base * rng.lognormvariate(0, 0.12)
 
 
 def make_listing(profile, rng):
@@ -61,7 +69,7 @@ def make_listing(profile, rng):
     make = rng.choice(list(CARS))
     model = rng.choice(list(CARS[make]))
     year = rng.randint(2008, 2024)
-    price_usd = market_price_usd(CARS[make][model], year, rng)
+    price_usd = market_price_usd(make, model, year, rng)
 
     lo, hi = profile["discount"]
     if rng.random() < profile.get("urgent_sale_share", 0):  # честная срочная продажа ниже рынка

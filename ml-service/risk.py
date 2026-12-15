@@ -100,7 +100,9 @@ def find_year(description):
 def to_usd(price, currency):
     if not price or price <= 0:
         return None
-    return price if (currency or "KGS").upper() == "USD" else price / USD_KGS
+    usd = price if (currency or "KGS").upper() == "USD" else price / USD_KGS
+    # < $300 — не цена авто, а ошибка ввода или аренда (6000 сом за Sonata 2020): не считаем «ниже рынка»
+    return usd if usd >= 300 else None
 
 
 def to_frame(items):
@@ -131,7 +133,8 @@ def build_price_ref(df, y=None):
     for (mk, md), g in d.groupby(["make", "model"]):
         if len(g) >= 10 and g["year"].nunique() >= 3:
             b, a = np.polyfit(g["year"].astype(float), np.log(g["price_usd"].astype(float)), 1)
-            ref[f"{mk}|{md}"] = [float(a), float(b)]
+            # годы, на которых строили прямую: за их пределами не экстраполируем
+            ref[f"{mk}|{md}"] = [float(a), float(b), int(g["year"].min()), int(g["year"].max())]
     return ref
 
 
@@ -140,7 +143,12 @@ def lookup_ref(ref, make, model, year):
     if not (make and model and year) or (isinstance(year, float) and math.isnan(year)):
         return None
     ab = ref.get(f"{make}|{model}")
-    return float(math.exp(ab[0] + ab[1] * int(year))) if ab else None
+    if not ab:
+        return None
+    year = int(year)
+    if len(ab) == 4 and not (ab[2] - 1 <= year <= ab[3] + 1):
+        return None  # год вне данных (напр. 1994 при данных 2008–2024) — цену не сравниваем
+    return float(math.exp(ab[0] + ab[1] * year))
 
 
 def price_below(ref, row):
