@@ -20,19 +20,35 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 /**
  * HTTP-клиент к Python ML-сервису.
- * Тяжёлые запросы (detect, hash) ждём до 5 секунд, лёгкие (assess, health) — до 2 секунд.
+ * Таймауты большие, потому что бесплатный CPU на Hugging Face Spaces может долго "просыпаться":
+ * фото (detect, hash) ждём до 20 секунд, assess — до 10, health — до 5.
  */
 @Component
 public class MlClient {
 
-    private final RestClient slowClient; // таймаут 5 секунд
-    private final RestClient fastClient; // таймаут 2 секунды
+    private final RestClient fileClient;   // таймаут 20 секунд: /ml/detect, /ml/hash
+    private final RestClient assessClient; // таймаут 10 секунд: /ml/assess
+    private final RestClient healthClient; // таймаут 5 секунд:  /ml/health
     private final ObjectMapper objectMapper;
 
     public MlClient(@Value("${ml.url}") String mlUrl, ObjectMapper objectMapper) {
-        this.slowClient = createClient(mlUrl, 5000);
-        this.fastClient = createClient(mlUrl, 2000);
+        String baseUrl = removeTrailingSlashes(mlUrl);
+        this.fileClient = createClient(baseUrl, 20_000);
+        this.assessClient = createClient(baseUrl, 10_000);
+        this.healthClient = createClient(baseUrl, 5_000);
         this.objectMapper = objectMapper;
+    }
+
+    /**
+     * "https://x.hf.space/" -> "https://x.hf.space".
+     * Иначе вместе с путём "/ml/hash" получится двойной слеш "//ml/hash".
+     */
+    static String removeTrailingSlashes(String url) {
+        String result = url.trim();
+        while (result.endsWith("/")) {
+            result = result.substring(0, result.length() - 1);
+        }
+        return result;
     }
 
     private static RestClient createClient(String baseUrl, int timeoutMs) {
@@ -48,7 +64,7 @@ public class MlClient {
     }
 
     public JsonNode health() {
-        return call(() -> fastClient.get()
+        return call(() -> healthClient.get()
                 .uri("/ml/health")
                 .retrieve()
                 .body(JsonNode.class));
@@ -63,7 +79,7 @@ public class MlClient {
     }
 
     public JsonNode assess(JsonNode request) {
-        return call(() -> fastClient.post()
+        return call(() -> assessClient.post()
                 .uri("/ml/assess")
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(request)
@@ -84,7 +100,7 @@ public class MlClient {
         MultiValueMap<String, Object> form = new LinkedMultiValueMap<>();
         form.add("file", filePart);
 
-        return call(() -> slowClient.post()
+        return call(() -> fileClient.post()
                 .uri(path)
                 .contentType(MediaType.MULTIPART_FORM_DATA)
                 .body(form)
