@@ -3,9 +3,13 @@ ML-сервис Safe Car (внутренний, его вызывает Java-б�
 Запуск:  uvicorn main:app --host 0.0.0.0 --port 8000
 Документация и тест в браузере: http://localhost:8000/docs
 """
+from typing import Literal, Optional
+
 from fastapi import FastAPI, File, HTTPException, UploadFile
+from pydantic import BaseModel, Field
 
 import plates
+import risk
 
 MAX_BYTES = 10 * 1024 * 1024  # 10 МБ
 
@@ -15,11 +19,12 @@ app = FastAPI(title="Safe Car ML service")
 @app.on_event("startup")
 def startup():
     plates.load_model()  # грузим модель один раз при старте, а не на каждый запрос
+    risk.load()          # нет risk_model.joblib -> работаем на правилах
 
 
 @app.get("/ml/health")
 def health():
-    return {"status": "ok", "plates_model": plates.model_name(), "risk_model": "not_loaded"}
+    return {"status": "ok", "plates_model": plates.model_name(), "risk_model": risk.status()}
 
 
 @app.post("/ml/detect")
@@ -33,4 +38,19 @@ async def detect(file: UploadFile = File(...)):
     return plates.detect(img)
 
 
-# Дальше по ТЗ: /ml/hash (C++ утилита Влада) и /ml/assess (модель риска)
+class AssessIn(BaseModel):
+    description: str = Field("", max_length=5000)
+    price: Optional[float] = Field(None, ge=0)
+    currency: Literal["KGS", "USD"] = "KGS"
+    make: Optional[str] = None
+    model: Optional[str] = None  # необязательно: если нет, ищем модель авто в тексте
+    year: Optional[int] = Field(None, ge=1950, le=2030)
+    photoDuplicate: bool = False
+
+
+@app.post("/ml/assess")
+def assess(item: AssessIn):
+    return risk.assess(item.model_dump())
+
+
+# Дальше по ТЗ: /ml/hash (C++ утилита Влада)

@@ -1,0 +1,41 @@
+{
+  "_note": "Схемы — от Влада (handoff 15.12). Блок synthetic — НАШИ допущения для генерации данных, не измерения. Источник цифры 25–45% — запрошен у Влада.",
+  "normal": {
+    "name": "Обычное объявление",
+    "synthetic": {
+      "discount": [-0.05, 0.05],
+      "urgent_sale_share": 0.05,
+      "urgent_sale_discount": [0.15, 0.30],
+      "p": {"prepay": 0.03, "no_prepay": 0.15, "messenger": 0.35, "urgency": 0.12,
+            "other_city": 0.03, "delivery": 0.05, "no_viewing": 0.01, "photo_duplicate": 0.02}
+    }
+  },
+  "schemes": [
+    {
+      "id": "deposit",
+      "name": "Залог / бронь",
+      "how": "Цена ниже рынка, продавец торопит и просит предоплату за бронь, фото чужие.",
+      "signals": ["цена на 25–45% ниже рынка", "срочно", "предоплата за бронь", "чужие фото"],
+      "loss_example": "27 000 сом (случай на Lalafo)",
+      "source": "Влад; источник 25–45% — TODO",
+      "synthetic": {
+        "discount": [0.25, 0.45],
+        "p": {"prepay": 0.75, "no_prepay": 0.0, "messenger": 0.6, "urgency": 0.6,
+              "other_city": 0.4, "delivery": 0.05, "no_viewing": 0.35, "photo_duplicate": 0.5}
+      }
+    },
+    {
+      "id": "import",
+      "name": "Фейковый пригон из-за границы",
+      "how": "Низкая цена за авто «под заказ», большая предоплата, нет данных о перевозчике.",
+      "signals": ["низкая цена", "большая предоплата", "доставка/пригон из-за границы", "нет данных о перевозчике"],
+      "loss_example": "$182 000 (суммарно по делу)",
+      "source": "Влад; TODO ссылка",
+      "synthetic": {
+        "discount": [0.20, 0.40],
+        "p": {"prepay": 0.7, "no_prepay": 0.0, "messenger": 0.5, "urgency": 0.3,
+              "other_city": 0.2, "delivery": 0.9, "no_viewing": 0.3, "photo_duplicate": 0.3}
+      }
+    }
+  ]
+}
