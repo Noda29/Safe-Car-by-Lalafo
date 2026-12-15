@@ -81,7 +81,8 @@ check("2. Предоплата + цена ниже рынка -> высокий 
 # 3. Фото уже было в другом объявлении
 dup = resized_copy(CAR)
 if API:
-    post_file(CAR, "/api/photo-register", listingId="demo-check-1")
+    if not post_file(CAR, "/api/photo-check")[1].get("duplicate"):  # уже в базе (seed_demo_photos.py) — не дублируем
+        post_file(CAR, "/api/photo-register", listingId="demo-check-1")
     c1, d1 = post_file(dup, "/api/photo-check")
     c2, d2 = post_file(OTHER, "/api/photo-check")
     check("3. Дубль фото найден", c1 == 200 and d1.get("duplicate"), str(d1))

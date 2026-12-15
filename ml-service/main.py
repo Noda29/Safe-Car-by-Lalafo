@@ -41,7 +41,7 @@ async def detect(file: UploadFile = File(...)):
 
 
 class AssessIn(BaseModel):
-    description: str = Field("", max_length=5000)
+    description: str = Field("", max_length=50000)  # длинные описания обрезаем, а не отклоняем
     price: Optional[float] = Field(None, ge=0)
     currency: Literal["KGS", "USD"] = "KGS"
     make: Optional[str] = None
@@ -52,7 +52,9 @@ class AssessIn(BaseModel):
 
 @app.post("/ml/assess")
 def assess(item: AssessIn):
-    return risk.assess(item.model_dump())
+    data = item.model_dump()
+    data["description"] = data["description"][:5000]
+    return risk.assess(data)
 
 
 @app.post("/ml/hash")

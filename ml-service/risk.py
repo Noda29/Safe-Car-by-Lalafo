@@ -28,7 +28,7 @@ NEGATED_PREPAY = re.compile(
 
 PATTERNS = {
     # ловим смысл, а не фразы из синтетики: проверено на 65 реальных объявлениях и форме (тест №3)
-    "prepay": r"пред[ -]?оплат|задат(?:ок|к)|аванс|брон(?:ь|и(?!р)|ю)|заброниров|оплата частями"
+    "prepay": r"пред[ -]?оплат|задат(?:ок|к)|аванс|брон(?:ь|ю|и(?!р)(?!\s*пл[её]н))|заброниров|оплата частями"
               r"|\d+ ?% (?:при заказе|сразу|вперед|на сч)",
     "messenger": r"whats\s*app|ва[тц]с?[ао]п|telegram|телеграм|t\.me/|wa\.me/",
     "urgency": r"срочн|только сегодня|прямо сейчас|много желающих|кто первый|успейте",
@@ -108,6 +108,11 @@ def to_usd(price, currency):
     return usd if usd >= 300 else None
 
 
+# рассрочка / выкуп / лизинг: в поле «цена» часто первый взнос, а не цена машины —
+# сравнивать её с рынком нельзя (на 2045 живых объявлениях это давало ложные тревоги)
+INSTALLMENT = re.compile(r"первоначальн[а-я]* взнос|перв[а-я]* взнос|рассрочк|под выкуп|последующим выкупом|лизинг")
+
+
 def to_frame(items):
     """Список словарей как во входе API -> DataFrame для модели."""
     rows = []
@@ -119,7 +124,8 @@ def to_frame(items):
             make, model = find_car(desc, make)
         year = it.get("year") or find_year(desc)
         rows.append({"description": desc or "",
-                     "price_usd": to_usd(it.get("price"), it.get("currency")),
+                     "price_usd": None if INSTALLMENT.search((desc or "").lower())
+                     else to_usd(it.get("price"), it.get("currency")),
                      "make": make, "model": model, "year": year,
                      "photoDuplicate": int(bool(it.get("photoDuplicate")))})
     return pd.DataFrame(rows)
