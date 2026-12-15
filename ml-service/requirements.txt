@@ -1,6 +1,7 @@
-ultralytics
-huggingface_hub
-opencv-python<5   # в OpenCV 5 убрали Haar (CascadeClassifier)
+# сервис (то, что ставится в Docker); torch не нужен — детекция через ONNX
+onnxruntime
+opencv-python-headless<5
+numpy
 fastapi
 uvicorn
 python-multipart
