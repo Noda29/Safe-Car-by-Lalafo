@@ -1,0 +1,6 @@
+ultralytics
+huggingface_hub
+opencv-python<5   # в OpenCV 5 убрали Haar (CascadeClassifier)
+fastapi
+uvicorn
+python-multipart
