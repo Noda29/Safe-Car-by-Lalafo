@@ -6,13 +6,14 @@ ML-сервис Safe Car на FastAPI, его вызывает Java-бэкенд
 ## Детекция номеров
 
 ### Модель
-- `Murd0ck/LicensePlateDetector_YOLOv8n` (Hugging Face), скачивается автоматически при первом запуске.
+- `Murd0ck/LicensePlateDetector_YOLOv8n` (Hugging Face), экспортирована в ONNX: `models/plates.onnx` (12 МБ).
+- Сервис запускает её через `onnxruntime`, без torch. Сверка с исходной моделью (ultralytics) на 66 фото: те же рамки на всех 66 (IoU ≥ 0.98).
 - Порог уверенности 0.25 (лучше лишний раз размыть, чем пропустить номер).
 
 ### Результаты
 - Кыргызские номера, 51 своё фото (снег, грязь, разные ракурсы): номер главной машины найден на 49 из 49 фото, где он виден; ложных срабатываний не найдено.
 - Фото из интернета: 14 из 14.
-- ~30 мс на фото (MacBook M2).
+- ~25–30 мс на фото (MacBook M2).
 - Baseline OpenCV Haar: примерно 5 из 10.
 - Ограничение: иногда пропускает маленькие далёкие номера фоновых машин.
 
@@ -67,7 +68,7 @@ python train_risk.py
 
 ## Запуск
 ```
-pip install -r requirements.txt
+pip install -r requirements.txt          # для blur_plates.py и экспорта ONNX: requirements-dev.txt
 uvicorn main:app --host 0.0.0.0 --port 8000
 ```
 Проверка в браузере: http://localhost:8000/docs
@@ -90,10 +91,19 @@ uvicorn main:app --host 0.0.0.0 --port 8000
   - Проверка (imagehash): уменьшение в 2 раза + JPEG q50 → расстояние 0; кроп 10% + яркость +20% → 8; другое фото → 28.
     Порог 8 из ТЗ — на грани, подобрать на аугментациях.
 
-## Деплой (Hugging Face Spaces, Docker)
-- `Dockerfile`: Python 3.11, torch только CPU, порт 7860.
+## Деплой (Docker, Railway)
+- `Dockerfile`: Python 3.11, без torch; порт из `$PORT` (по умолчанию 8000).
+- Ресурсы (замер): RAM ~350 МБ после прогона демо, Python-пакеты ~540 МБ.
 - Модель риска **переобучается при сборке** (`make_synthetic.py` + `train_risk.py`): joblib привязан к версии scikit-learn, данные детерминированы (seed 42).
-- Веса YOLO скачиваются при сборке. Если в `phash/` лежат исходники C++ (CMake) — собираются в `./phash`.
+- C++ phash Влада собирается только с `--build-arg BUILD_CPP_PHASH=1`; по умолчанию `imagehash`.
+- Проверка после деплоя: `python demo_check.py https://<адрес>`.
+
+## Экспорт ONNX (если поменяли модель)
+```
+pip install -r requirements-dev.txt
+python -c "from ultralytics import YOLO; YOLO('best.pt').export(format='onnx', imgsz=640, opset=12, simplify=True, dynamic=True)"
+```
+`dynamic=True` важно: вход не квадратный (фото 3:4 → 480×640), как в ultralytics. С квадратным 640×640 модель пропускала крупный номер на кузове автобуса.
 
 ## Проверка модели на папке с фото
 ```

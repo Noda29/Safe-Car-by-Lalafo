@@ -1,52 +1,36 @@
 """
 Детекция госномеров для ML-сервиса.
+Модель — YOLOv8n (Murd0ck/LicensePlateDetector_YOLOv8n), экспортирована в ONNX:
+так сервису не нужен torch (~600 МБ), хватает onnxruntime (~15 МБ) и ~300 МБ RAM.
 Модель грузится один раз (load_model), потом detect() вызывается на каждое фото.
 Рамки возвращаются в долях кадра [x, y, w, h] — этот формат ждёт фронт.
 """
-import os
 import time
-import zipfile
 from pathlib import Path
-
-os.environ["HF_HUB_DISABLE_XET"] = "1"  # обычная загрузка (xet однажды оборвала файл)
 
 import cv2
 import numpy as np
 
 HERE = Path(__file__).parent
-CANDIDATES = [
-    ("Murd0ck/LicensePlateDetector_YOLOv8n", "best.pt"),
-    ("Koushim/yolov8-license-plate-detection", "best.pt"),
-]
+MODEL_PATH = HERE / "models" / "plates.onnx"
+MODEL_NAME = "Murd0ck/LicensePlateDetector_YOLOv8n (onnx)"
+SIZE = 640   # размер входа сети
 CONF = 0.25  # низкий порог: лучше лишний раз размыть, чем пропустить номер
+IOU = 0.7    # порог NMS, как в ultralytics по умолчанию
 
-_model = None
-_model_name = None
+_session = None
 
 
 def load_model():
-    """Скачивает (если надо) и загружает первую рабочую модель из CANDIDATES."""
-    global _model, _model_name
-    if _model is not None:
-        return _model
-    from huggingface_hub import hf_hub_download
-    from ultralytics import YOLO
-
-    for repo, fname in CANDIDATES:
-        try:
-            folder = HERE / "weights" / repo.replace("/", "__")
-            path = hf_hub_download(repo_id=repo, filename=fname, local_dir=folder)
-            if not zipfile.is_zipfile(path):
-                continue
-            _model, _model_name = YOLO(path), repo
-            return _model
-        except Exception as e:
-            print(f"{repo}: не загрузилась ({e})")
-    raise RuntimeError("Ни одна модель номеров не загрузилась")
+    global _session
+    if _session is None:
+        import onnxruntime as ort
+        _session = ort.InferenceSession(str(MODEL_PATH), providers=["CPUExecutionProvider"])
+    return _session
 
 
 def model_name():
-    return _model_name
+    return MODEL_NAME if _session is not None else None
 
 
 def decode_image(data: bytes):
@@ -55,18 +39,42 @@ def decode_image(data: bytes):
     return cv2.imdecode(arr, cv2.IMREAD_COLOR)
 
 
+def letterbox(img):
+    """Уменьшаем с сохранением пропорций (длинная сторона 640) и добиваем серым
+    до кратного 32 — так же, как ultralytics. Фото 3:4 -> вход 480x640."""
+    h, w = img.shape[:2]
+    r = min(SIZE / h, SIZE / w)
+    nw, nh = round(w * r), round(h * r)
+    pw, ph = (SIZE - nw) % 32, (SIZE - nh) % 32  # поля только до кратного 32
+    resized = cv2.resize(img, (nw, nh), interpolation=cv2.INTER_LINEAR)
+    left, top = round(pw / 2 - 0.1), round(ph / 2 - 0.1)
+    canvas = np.full((nh + ph, nw + pw, 3), 114, dtype=np.uint8)
+    canvas[top:top + nh, left:left + nw] = resized
+    return canvas, r, left, top
+
+
 def detect(img, conf=CONF):
     """Возвращает словарь в формате контракта /ml/detect."""
-    model = load_model()
+    sess = load_model()
     h, w = img.shape[:2]
     t0 = time.perf_counter()
-    res = model.predict(img, conf=conf, verbose=False)[0]
+
+    canvas, r, left, top = letterbox(img)
+    blob = cv2.cvtColor(canvas, cv2.COLOR_BGR2RGB).transpose(2, 0, 1)[None].astype(np.float32) / 255
+    out = sess.run(None, {sess.get_inputs()[0].name: blob})[0][0].T  # (N, 5): cx, cy, w, h, score
+
+    out = out[out[:, 4] >= conf]
+    # центр/размер на холсте 640 -> левый верхний угол и размер в пикселях исходного фото
+    x1 = np.clip((out[:, 0] - out[:, 2] / 2 - left) / r, 0, w)
+    y1 = np.clip((out[:, 1] - out[:, 3] / 2 - top) / r, 0, h)
+    x2 = np.clip((out[:, 0] + out[:, 2] / 2 - left) / r, 0, w)
+    y2 = np.clip((out[:, 1] + out[:, 3] / 2 - top) / r, 0, h)
+    rects = np.stack([x1, y1, x2 - x1, y2 - y1], axis=1)
+    keep = cv2.dnn.NMSBoxes(rects.tolist(), out[:, 4].tolist(), conf, IOU)
+    keep = sorted(np.array(keep).flatten(), key=lambda i: -out[i, 4])  # сначала уверенные
     ms = (time.perf_counter() - t0) * 1000
 
-    boxes, confs = [], []
-    for xyxy, c in zip(res.boxes.xyxy.cpu().numpy(), res.boxes.conf.cpu().numpy()):
-        x1, y1, x2, y2 = [float(v) for v in xyxy]
-        # пиксели -> доли кадра, округляем до 4 знаков
-        boxes.append([round(x1 / w, 4), round(y1 / h, 4), round((x2 - x1) / w, 4), round((y2 - y1) / h, 4)])
-        confs.append(round(float(c), 3))
+    boxes = [[round(float(rects[i, 0]) / w, 4), round(float(rects[i, 1]) / h, 4),
+              round(float(rects[i, 2]) / w, 4), round(float(rects[i, 3]) / h, 4)] for i in keep]
+    confs = [round(float(out[i, 4]), 3) for i in keep]
     return {"width": w, "height": h, "boxes": boxes, "conf": confs, "ms": round(ms)}

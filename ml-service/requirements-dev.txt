@@ -1,0 +1,7 @@
+# только для разработки: blur_plates.py (YOLO через ultralytics + Haar baseline) и экспорт ONNX
+-r requirements.txt
+ultralytics
+huggingface_hub
+opencv-python<5
+onnx
+onnxslim

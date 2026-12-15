@@ -1,36 +1,26 @@
-# ML-сервис Safe Car для Hugging Face Spaces (Docker). HF ожидает порт 7860.
+# ML-сервис Safe Car. Лёгкий образ: детекция номеров через onnxruntime, без torch.
+# Railway/Render задают порт в $PORT; локально — 8000.
 FROM python:3.11-slim
 
-# libGL/glib нужны OpenCV; g++/cmake/libopencv-dev — для сборки C++ phash Влада (если есть phash.cpp)
-RUN apt-get update && apt-get install -y --no-install-recommends \
-        libgl1 libglib2.0-0 g++ cmake make libopencv-dev \
-    && rm -rf /var/lib/apt/lists/*
-
 WORKDIR /app
-
-# torch только CPU: без этого pip тянет CUDA-сборку на несколько ГБ
-RUN pip install --no-cache-dir torch torchvision --index-url https://download.pytorch.org/whl/cpu
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
 
-# C++ phash Влада: phash.cpp и CMakeLists.txt лежат в корне ml-service/; без них работает фолбэк imagehash
-RUN if [ -f CMakeLists.txt ] && [ -f phash.cpp ]; then \
+# C++ phash Влада собираем только по флагу (--build-arg BUILD_CPP_PHASH=1), пока его не проверили на сервере;
+# без него работает imagehash. Хэши cpp и imagehash несовместимы — см. phash.py.
+ARG BUILD_CPP_PHASH=0
+RUN if [ "$BUILD_CPP_PHASH" = "1" ] && [ -f CMakeLists.txt ] && [ -f phash.cpp ]; then \
+        apt-get update && apt-get install -y --no-install-recommends g++ cmake make libopencv-dev && \
         cmake -S . -B /tmp/phash-build && cmake --build /tmp/phash-build -j && \
-        cp /tmp/phash-build/phash ./phash; \
+        cp /tmp/phash-build/phash ./phash && rm -rf /var/lib/apt/lists/*; \
     fi
-
-# кэши — в /tmp: на HF контейнер работает не от root
-ENV HF_HOME=/tmp/hf YOLO_CONFIG_DIR=/tmp/ultralytics HF_HUB_DISABLE_XET=1
 
 # модель риска переобучаем внутри образа: joblib привязан к версии scikit-learn,
 # а данные детерминированы (seed 42) — результат тот же, ~1 мин
 RUN python make_synthetic.py && python train_risk.py
 
-# веса YOLO скачиваем при сборке, чтобы старт был быстрым;
-# weights/ — на запись: hf_hub_download пишет туда служебные файлы, а на HF мы не root
-RUN python -c "import plates; plates.load_model()" && chmod -R a+rX /app && chmod -R a+rwX /app/weights
-
-EXPOSE 7860
-CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "7860"]
+ENV PORT=8000
+EXPOSE 8000
+CMD ["sh", "-c", "uvicorn main:app --host 0.0.0.0 --port ${PORT}"]

@@ -3,6 +3,7 @@
 
   python demo_check.py                         # напрямую в ML-сервис (:8000, /ml/*)
   python demo_check.py http://localhost:8080   # через Java-бэкенд (/api/*) — полный поток
+  python demo_check.py https://<адрес>         # задеплоенный сервис: ML или Java определяется сам
 
 Шаг 5 (скачанное фото без GPS) проверяется руками во фронте: exiftool photo.jpg | grep GPS
 """
@@ -15,7 +16,17 @@ from PIL import Image
 
 HERE = Path(__file__).parent
 BASE = (sys.argv[1] if len(sys.argv) > 1 else "http://localhost:8000").rstrip("/")
-API = not BASE.endswith(":8000")  # не ML напрямую -> ходим через Java
+
+
+def is_java(base):
+    """Java отвечает на /api/health, ML — на /ml/health."""
+    try:
+        return requests.get(base + "/api/health", timeout=30).status_code == 200
+    except requests.RequestException:
+        return False
+
+
+API = is_java(BASE)
 P = "/api" if API else "/ml"
 
 photos = sorted((HERE / "test_kg").glob("*.jpg"))
