@@ -1,0 +1,5 @@
+CREATE TABLE IF NOT EXISTS photos (
+    id         BIGINT AUTO_INCREMENT PRIMARY KEY,
+    listing_id VARCHAR(255) NOT NULL,
+    phash      VARCHAR(16)  NOT NULL
+);
