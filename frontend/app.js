@@ -243,7 +243,7 @@ async function scan(photo,signal){
   photo.failed=true;
   if(photo.demo){
    photo.backup=true;
-   photo.boxes=photo.demo==='repeat'?[[.30,.62,.27,.105]]:[[.307,.65,.26,.096]];
+   photo.boxes=photo.demo==='repeat'?[[.30,.62,.27,.105]]:[[.278,.429,.266,.116]];
   }
  }
  photo.done=photo.boxes.length>0;
