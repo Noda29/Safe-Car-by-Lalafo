@@ -29,8 +29,21 @@ def is_java(base):
 API = is_java(BASE)
 P = "/api" if API else "/ml"
 
+def demo_images():
+    """Без своих тестовых фото берём картинки из примеров фронта (frontend/demo.js).
+    CAR — белая Camry с рамками (на живом сервисе уже в базе как demo-uluk-repeat),
+    OTHER — красная Camry (с ней не совпадает), так что база не засоряется."""
+    import base64, re
+    js = (HERE.parent / "frontend" / "demo.js").read_text()
+    img = lambda name: base64.b64decode(re.search(name + r' = "data:image/jpeg;base64,([A-Za-z0-9+/=]+)', js).group(1))
+    return img("REPEAT_IMAGE"), img("DEMO_IMAGE")
+
+
 photos = sorted((HERE / "test_kg").glob("*.jpg"))
-CAR, OTHER = photos[0], photos[10]
+if len(photos) > 10:
+    CAR, OTHER = photos[0], photos[10]
+else:
+    CAR, OTHER = demo_images()
 
 FRAUD = {"description": "Toyota Camry 70 2019. Срочно! Я сейчас в Москве, машина в Бишкеке у брата. "
                         "Бронь после предоплаты $500 на карту. Пишите только в WhatsApp.",
@@ -56,7 +69,7 @@ def post_file(path_or_bytes, endpoint, **data):
 
 def resized_copy(path):
     """Тот же кадр, уменьшенный в 2 раза и пережатый — как «украденное» фото."""
-    im = Image.open(path).convert("RGB")
+    im = Image.open(io.BytesIO(path) if isinstance(path, bytes) else path).convert("RGB")
     buf = io.BytesIO()
     im.resize((im.width // 2, im.height // 2)).save(buf, "JPEG", quality=60)
     return buf.getvalue()
@@ -72,7 +85,7 @@ except Exception as e:
 
 # 1. Фото с номером -> рамки
 code, d = post_file(CAR, P + "/detect")
-check("1. Номер найден на фото", code == 200 and d.get("boxes"), f"{CAR.name}: {d.get('boxes') if code == 200 else d}")
+check("1. Номер найден на фото", code == 200 and d.get("boxes"), f"{getattr(CAR, 'name', 'демо-фото')}: {d.get('boxes') if code == 200 else d}")
 
 # 2. Мошенническое объявление -> high
 r = requests.post(BASE + P + "/assess", json=FRAUD, timeout=10).json()

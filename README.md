@@ -56,11 +56,11 @@ frontend (Netlify)  ->  backend /api/* (Java, Railway)  ->  ml-service /ml/* (Py
 
 ```bash
 cd ml-service
-pip install -r requirements.txt
+pip install requests pillow
 python demo_check.py https://safe-car-backend-production.up.railway.app
 ```
 
-Проходит весь демо-поток: номер найден, высокий и низкий риск, дубль фото, 400 на «не картинку».
+Проходит весь демо-поток: номер найден, высокий и низкий риск, дубль фото, 400 на «не картинку». Своих фото не нужно — скрипт берёт картинки из примеров сайта и ничего не добавляет в базу.
 
 ## Метрики (честно)
 
